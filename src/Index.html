@@ -155,7 +155,7 @@ const DEFAULT_CONFIG={
 };
 const KIND={issue:"Cartons given to agent",receive:"Received from supplier",ret:"Returned to warehouse",count:"Warehouse count",
   raise:"Order raised in Omni",sample:"Taken off for sampling",credit:"Given on credit",payment:"Customer paid"};
-let view="book",entryType="all",ef={agent:"",product:"",from:"",to:""},byDate={kind:"issue",from:"",to:"",agent:""},allEntries=[],db=true,accessCode=null,needCode=false,me=null,who=null,bookInfo=null,backups=[],locks={},phones={},appUrl="",cfg=DEFAULT_CONFIG,entries=[],role=null,canWrite=true,loaded=false,weekOf=mondayOf(today());
+let view="book",entryType="all",ef={agent:"",product:"",from:"",to:""},byDate={kind:"issue",from:"",to:"",agent:"",product:""},allEntries=[],db=true,accessCode=null,needCode=false,me=null,who=null,bookInfo=null,backups=[],locks={},phones={},appUrl="",cfg=DEFAULT_CONFIG,entries=[],role=null,canWrite=true,loaded=false,weekOf=mondayOf(today());
 const $=s=>document.querySelector(s);
 // Each brand has its own tab on Nana's overview and Frank's warehouse page, so the figures never mix.
 const KELLOGGS=["CF 45G","CF 450G","CP 25G","CF 300G"];
@@ -331,7 +331,9 @@ function renderByDate(){
   const base=entries.filter(e=>e.kind===byDate.kind&&(all||e.agent===role));
   const agents=[...new Set(base.map(e=>e.agent))].sort();
   if(byDate.agent&&!agents.includes(byDate.agent))byDate.agent="";
-  const E=base.filter(e=>(!byDate.from||e.date>=byDate.from)&&(!byDate.to||e.date<=byDate.to)&&(!byDate.agent||e.agent===byDate.agent));
+  const allProds=cfg.products.filter(p=>base.some(e=>e.product===p)).concat([...new Set(base.map(e=>e.product))].filter(p=>!cfg.products.includes(p)));
+  if(byDate.product&&!allProds.includes(byDate.product))byDate.product="";
+  const E=base.filter(e=>(!byDate.from||e.date>=byDate.from)&&(!byDate.to||e.date<=byDate.to)&&(!byDate.agent||e.agent===byDate.agent)&&(!byDate.product||e.product===byDate.product));
   const rows={};
   for(const e of E){const k=e.date+"|"+e.agent;const r=rows[k]||(rows[k]={date:e.date,agent:e.agent,q:{},carry:false});r.q[e.product]=(r.q[e.product]||0)+n(e.cartons);if(/carried over/i.test(e.note||""))r.carry=true}
   const list=Object.values(rows).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.agent<b.agent?-1:1);
@@ -340,8 +342,9 @@ function renderByDate(){
   let h=`<section><h2>${BY_DATE_KINDS[byDate.kind]} by date</h2><div class="grid2">
     <label>Show<select id="bd_kind">${kinds.map(k=>`<option value="${k}"${k===byDate.kind?" selected":""}>${BY_DATE_KINDS[k]}</option>`).join("")}</select></label>
     ${all?`<label>Agent<select id="bd_agent"><option value="">Everyone</option>${agents.map(a=>`<option${a===byDate.agent?" selected":""}>${esc(a)}</option>`).join("")}</select></label>`:"<span></span>"}
+    <label>Product<select id="bd_product"><option value="">All products</option>${allProds.map(p=>`<option${p===byDate.product?" selected":""}>${esc(p)}</option>`).join("")}</select></label><span></span>
     <label>From<input type="date" id="bd_from" value="${byDate.from}"></label><label>To<input type="date" id="bd_to" value="${byDate.to}"></label></div>
-    ${byDate.from||byDate.to||byDate.agent?`<button class="link" id="bd_clear" type="button">Show all dates</button>`:""}</section>`;
+    ${byDate.from||byDate.to||byDate.agent||byDate.product?`<button class="link" id="bd_clear" type="button">Clear filters</button>`:""}</section>`;
   if(!list.length){main.innerHTML=h+`<div class="empty">Nothing recorded for these dates.</div>`;return}
   h+=`<section><div class="tbl"><table><thead><tr><th>Date</th>${all?`<th style="text-align:left">Agent</th>`:""}${prods.map(p=>`<th>${esc(p)}</th>`).join("")}<th>Total</th></tr></thead><tbody>
     ${list.map(r=>`<tr><td style="white-space:nowrap">${dmy(r.date)}${r.carry?`<div class="muted small">carry-over</div>`:""}</td>${all?`<td style="text-align:left">${esc(r.agent)}</td>`:""}${prods.map(p=>`<td>${r.q[p]||""}</td>`).join("")}<td><strong>${rowTot(r)}</strong></td></tr>`).join("")}
@@ -905,7 +908,7 @@ document.addEventListener("click",async ev=>{
   if(ev.target.closest("[data-adddano]")){const add=DANO.filter(p=>!cfg.products.includes(p));try{await saveConfig({...cfg,products:[...cfg.products,...add],names:{...(cfg.names||{}),...DANO_NAMES}});toast("Added the Dano products")}catch(e){toast(String(e&&e.message||e))}return}
   if(ev.target.id==="ef_export"){exportEntries();return}
   if(ev.target.id==="ef_clear"){ef={agent:"",product:"",from:"",to:""};render();return}
-  if(ev.target.id==="bd_clear"){byDate={...byDate,from:"",to:"",agent:""};render();return}
+  if(ev.target.id==="bd_clear"){byDate={...byDate,from:"",to:"",agent:"",product:""};render();return}
   const r=ev.target.closest("[data-role]");if(r&&isMgr()){role=r.dataset.role;store("ohRole",role);render();window.scrollTo(0,0);return}
   const f=ev.target.closest("[data-form]");if(f){openForm(f.dataset.form);return}
   if(ev.target.closest("[data-export]")){exportWvo();return}
@@ -945,7 +948,7 @@ document.addEventListener("click",async ev=>{
 document.getElementById("changeCode").onclick=()=>{needCode=true;accessCode=null;who=null;role=null;loaded=false;allEntries=[];store("ohCode","");store("ohCache","");render()};
 document.addEventListener("change",ev=>{if(ev.target.id==="entryType"){entryType=ev.target.value;render();return}
   const efk={ef_agent:"agent",ef_product:"product",ef_from:"from",ef_to:"to"}[ev.target.id];if(efk){ef[efk]=ev.target.value;render();return}
-  const bd={bd_kind:"kind",bd_agent:"agent",bd_from:"from",bd_to:"to"}[ev.target.id];if(bd){byDate[bd]=ev.target.value;render();return}if(ev.target.id==="weekPick"&&ev.target.value){weekOf=mondayOf(ev.target.value);render()}});
+  const bd={bd_kind:"kind",bd_agent:"agent",bd_product:"product",bd_from:"from",bd_to:"to"}[ev.target.id];if(bd){byDate[bd]=ev.target.value;render();return}if(ev.target.id==="weekPick"&&ev.target.value){weekOf=mondayOf(ev.target.value);render()}});
 $("#sheet").addEventListener("click",ev=>{if(ev.target.id==="sheet")closeForm()});
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&!$("#sheet").hidden)closeForm()});
 
