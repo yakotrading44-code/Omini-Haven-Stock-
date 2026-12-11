@@ -155,7 +155,7 @@ const DEFAULT_CONFIG={
 };
 const KIND={issue:"Cartons given to agent",receive:"Received from supplier",ret:"Returned to warehouse",count:"Warehouse count",
   raise:"Order raised in Omni",sample:"Taken off for sampling",credit:"Given on credit",payment:"Customer paid"};
-let view="book",entryType="all",ef={agent:"",product:"",from:"",to:""},byDate={kind:"issue",from:"",to:"",agent:"",product:""},allEntries=[],db=true,accessCode=null,needCode=false,me=null,who=null,bookInfo=null,backups=[],locks={},phones={},appUrl="",cfg=DEFAULT_CONFIG,entries=[],role=null,canWrite=true,loaded=false,weekOf=mondayOf(today());
+let view="book",entryType="all",ef={agent:"",product:"",from:"",to:""},byDate={kind:"issue",from:"",to:"",agent:"",product:""},byMonth={kind:"raise",agent:""},allEntries=[],db=true,accessCode=null,needCode=false,me=null,who=null,bookInfo=null,backups=[],locks={},phones={},appUrl="",cfg=DEFAULT_CONFIG,entries=[],role=null,canWrite=true,loaded=false,weekOf=mondayOf(today());
 const $=s=>document.querySelector(s);
 // Each brand has its own tab on Nana's overview and Frank's warehouse page, so the figures never mix.
 const KELLOGGS=["CF 45G","CF 450G","CP 25G","CF 300G"];
@@ -294,13 +294,14 @@ function render(){
   const tabbed=view==="book"&&(isMgrPage||role===(cfg.warehouse||"Frank"))&&brands.length>1;
   if(view==="entries")renderEntries();
   else if(view==="dates")renderByDate();
+  else if(view==="months")renderByMonth();
   else if(tabbed){const all=cfg;cfg={...cfg,products:cfg.products.filter(p=>brandOf(p)===brand)};entries=entries.filter(e=>e.product?brandOf(e.product)===brand:brand==="indomie");
     try{!cfg.products.length?renderNoBrand(isMgrPage):isMgrPage?renderManager():renderFrank()}finally{cfg=all}
     main.insertAdjacentHTML("afterbegin",`<div class="who brands" role="tablist" aria-label="Brand">${brands.map(b=>`<button class="chip" role="tab" aria-pressed="${brand===b}" data-brand="${b}">${BRANDS[b]}</button>`).join("")}</div>`)}
   else if(role==="Nana (manager)")renderManager();
   else if(role===(cfg.warehouse||"Frank"))renderFrank();
   else renderAgent(role);
-  main.insertAdjacentHTML("afterbegin",`<div class="who" role="tablist" aria-label="Pages"><button class="chip" role="tab" aria-pressed="${view==="book"}" data-view="book">${role==="Nana (manager)"?"Overview":role===(cfg.warehouse||"Frank")?"Warehouse":"My book"}</button><button class="chip" role="tab" aria-pressed="${view==="entries"}" data-view="entries">Entries</button><button class="chip" role="tab" aria-pressed="${view==="dates"}" data-view="dates">By date</button></div>`);
+  main.insertAdjacentHTML("afterbegin",`<div class="who" role="tablist" aria-label="Pages"><button class="chip" role="tab" aria-pressed="${view==="book"}" data-view="book">${role==="Nana (manager)"?"Overview":role===(cfg.warehouse||"Frank")?"Warehouse":"My book"}</button><button class="chip" role="tab" aria-pressed="${view==="entries"}" data-view="entries">Entries</button><button class="chip" role="tab" aria-pressed="${view==="dates"}" data-view="dates">By date</button><button class="chip" role="tab" aria-pressed="${view==="months"}" data-view="months">By month</button></div>`);
 }
 const ENTRY_TYPES={all:"Everything",issue:"Cartons given out",ret:"Returns",receive:"Received from supplier",count:"Warehouse counts",credit:"Credit",payment:"Payments",raise:"Orders raised",sample:"Sampling"};
 function renderEntries(){
@@ -350,6 +351,34 @@ function renderByDate(){
     ${list.map(r=>`<tr><td style="white-space:nowrap">${dmy(r.date)}${r.carry?`<div class="muted small">carry-over</div>`:""}</td>${all?`<td style="text-align:left">${esc(r.agent)}</td>`:""}${prods.map(p=>`<td>${r.q[p]||""}</td>`).join("")}<td><strong>${rowTot(r)}</strong></td></tr>`).join("")}
     <tr><td><strong>Total</strong></td>${all?"<td></td>":""}${prods.map(p=>`<td><strong>${tot(p)}</strong></td>`).join("")}<td><strong>${list.reduce((t,r)=>t+rowTot(r),0)}</strong></td></tr>
     </tbody></table></div><p class="muted small">${list.length} row${list.length>1?"s":""}. Each row is one agent on one day. On a phone, swipe the table sideways to see every product.</p></section>`;
+  main.innerHTML=h;
+}
+
+// One row per month, one column per product: how many cartons were sold (raised), taken or returned each month.
+const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function renderByMonth(){
+  const isFrank=role===(cfg.warehouse||"Frank"),all=role==="Nana (manager)"||isFrank;
+  const kinds=isFrank?["issue","ret"]:Object.keys(BY_DATE_KINDS);
+  if(!kinds.includes(byMonth.kind))byMonth.kind=kinds.includes("raise")?"raise":kinds[0];
+  const base=entries.filter(e=>e.kind===byMonth.kind&&(all||e.agent===role));
+  const agents=[...new Set(base.map(e=>e.agent))].sort();
+  if(byMonth.agent&&!agents.includes(byMonth.agent))byMonth.agent="";
+  const E=base.filter(e=>!byMonth.agent||e.agent===byMonth.agent);
+  const rows={};
+  for(const e of E){const m=String(e.date).slice(0,7);if(m.length<7)continue;const r=rows[m]||(rows[m]={q:{}});r.q[e.product]=(r.q[e.product]||0)+n(e.cartons)}
+  const list=Object.keys(rows).sort().reverse();
+  const prods=cfg.products.filter(p=>E.some(e=>e.product===p)).concat([...new Set(E.map(e=>e.product))].filter(p=>p&&!cfg.products.includes(p)));
+  const rowTot=m=>prods.reduce((t,p)=>t+(rows[m].q[p]||0),0),tot=p=>list.reduce((t,m)=>t+(rows[m].q[p]||0),0);
+  const label=m=>MONTHS[+m.slice(5)-1]+" "+m.slice(0,4)+(m===today().slice(0,7)?`<div class="muted small">so far</div>`:"");
+  const word={raise:"Cartons sold (raised in Omni)",issue:"Cartons taken",ret:"Cartons returned"}[byMonth.kind];
+  let h=`<section><h2>${word}, month by month</h2><div class="grid2">
+    <label>Show<select id="bm_kind">${kinds.map(k=>`<option value="${k}"${k===byMonth.kind?" selected":""}>${BY_DATE_KINDS[k]}</option>`).join("")}</select></label>
+    ${all?`<label>Agent<select id="bm_agent"><option value="">Everyone</option>${agents.map(a=>`<option${a===byMonth.agent?" selected":""}>${esc(a)}</option>`).join("")}</select></label>`:"<span></span>"}</div></section>`;
+  if(!list.length){main.innerHTML=h+`<div class="empty">Nothing recorded yet.</div>`;return}
+  h+=`<section><div class="tbl"><table><thead><tr><th>Month</th>${prods.map(p=>`<th>${esc(p)}</th>`).join("")}<th>Total</th></tr></thead><tbody>
+    ${list.map(m=>`<tr><td style="white-space:nowrap">${label(m)}</td>${prods.map(p=>`<td>${rows[m].q[p]||""}</td>`).join("")}<td><strong>${rowTot(m)}</strong></td></tr>`).join("")}
+    <tr><td><strong>All months</strong></td>${prods.map(p=>`<td><strong>${tot(p)}</strong></td>`).join("")}<td><strong>${list.reduce((t,m)=>t+rowTot(m),0)}</strong></td></tr>
+    </tbody></table></div><p class="muted small">Cartons added up by calendar month, from the entries in the book. On a phone, swipe the table sideways to see every product.</p></section>`;
   main.innerHTML=h;
 }
 
@@ -948,7 +977,7 @@ document.addEventListener("click",async ev=>{
 document.getElementById("changeCode").onclick=()=>{needCode=true;accessCode=null;who=null;role=null;loaded=false;allEntries=[];store("ohCode","");store("ohCache","");render()};
 document.addEventListener("change",ev=>{if(ev.target.id==="entryType"){entryType=ev.target.value;render();return}
   const efk={ef_agent:"agent",ef_product:"product",ef_from:"from",ef_to:"to"}[ev.target.id];if(efk){ef[efk]=ev.target.value;render();return}
-  const bd={bd_kind:"kind",bd_agent:"agent",bd_product:"product",bd_from:"from",bd_to:"to"}[ev.target.id];if(bd){byDate[bd]=ev.target.value;render();return}if(ev.target.id==="weekPick"&&ev.target.value){weekOf=mondayOf(ev.target.value);render()}});
+  const bm={bm_kind:"kind",bm_agent:"agent"}[ev.target.id];if(bm){byMonth[bm]=ev.target.value;render();return}const bd={bd_kind:"kind",bd_agent:"agent",bd_product:"product",bd_from:"from",bd_to:"to"}[ev.target.id];if(bd){byDate[bd]=ev.target.value;render();return}if(ev.target.id==="weekPick"&&ev.target.value){weekOf=mondayOf(ev.target.value);render()}});
 $("#sheet").addEventListener("click",ev=>{if(ev.target.id==="sheet")closeForm()});
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&!$("#sheet").hidden)closeForm()});
 
