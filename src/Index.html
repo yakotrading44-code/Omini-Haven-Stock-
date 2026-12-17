@@ -335,6 +335,7 @@ function renderByDate(){
   const allProds=cfg.products.filter(p=>base.some(e=>e.product===p)).concat([...new Set(base.map(e=>e.product))].filter(p=>!cfg.products.includes(p)));
   if(byDate.product&&!allProds.includes(byDate.product))byDate.product="";
   const E=base.filter(e=>(!byDate.from||e.date>=byDate.from)&&(!byDate.to||e.date<=byDate.to)&&(!byDate.agent||e.agent===byDate.agent)&&(!byDate.product||e.product===byDate.product));
+  entriesShown=E;
   const rows={};
   for(const e of E){const k=e.date+"|"+e.agent;const r=rows[k]||(rows[k]={date:e.date,agent:e.agent,q:{},carry:false});r.q[e.product]=(r.q[e.product]||0)+n(e.cartons);if(/carried over/i.test(e.note||""))r.carry=true}
   const list=Object.values(rows).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.agent<b.agent?-1:1);
@@ -345,7 +346,7 @@ function renderByDate(){
     ${all?`<label>Agent<select id="bd_agent"><option value="">Everyone</option>${agents.map(a=>`<option${a===byDate.agent?" selected":""}>${esc(a)}</option>`).join("")}</select></label>`:"<span></span>"}
     <label>Product<select id="bd_product"><option value="">All products</option>${allProds.map(p=>`<option${p===byDate.product?" selected":""}>${esc(p)}</option>`).join("")}</select></label><span></span>
     <label>From<input type="date" id="bd_from" value="${byDate.from}"></label><label>To<input type="date" id="bd_to" value="${byDate.to}"></label></div>
-    ${byDate.from||byDate.to||byDate.agent||byDate.product?`<button class="link" id="bd_clear" type="button">Clear filters</button>`:""}</section>`;
+    <p class="muted small">${byDate.from||byDate.to||byDate.agent||byDate.product?`<button class="link" id="bd_clear" type="button">Clear filters</button> · `:""}${E.length?`<button class="link" id="ef_export" type="button">Export these ${E.length} entries to Excel</button>`:""}</p></section>`;
   if(!list.length){main.innerHTML=h+`<div class="empty">Nothing recorded for these dates.</div>`;return}
   h+=`<section><div class="tbl"><table><thead><tr><th>Date</th>${all?`<th style="text-align:left">Agent</th>`:""}${prods.map(p=>`<th>${esc(p)}</th>`).join("")}<th>Total</th></tr></thead><tbody>
     ${list.map(r=>`<tr><td style="white-space:nowrap">${dmy(r.date)}${r.carry?`<div class="muted small">carry-over</div>`:""}</td>${all?`<td style="text-align:left">${esc(r.agent)}</td>`:""}${prods.map(p=>`<td>${r.q[p]||""}</td>`).join("")}<td><strong>${rowTot(r)}</strong></td></tr>`).join("")}
