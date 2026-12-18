@@ -159,7 +159,7 @@ let view="book",entryType="all",ef={agent:"",product:"",from:"",to:""},byDate={k
 const $=s=>document.querySelector(s);
 // Each brand has its own tab on Nana's overview and Frank's warehouse page, so the figures never mix.
 const KELLOGGS=["CF 45G","CF 450G","CP 25G","CF 300G"];
-const DANO_NAMES={"DANO COF":"Dano Milk Powder Coffee 35g ×80","DANO STR":"Dano Milk Powder Strawberry 35g ×80","DANO CHOC":"Dano Milk Powder Chocolate 35g ×80","CC 22G":"Dano Cool Cow 22g ×160","CC 12G":"Dano Cool Cow 12g ×260"};
+const DANO_NAMES={"DANO COF":"Dano Milk Powder Coffee 35g ×80","DANO STR":"Dano Milk Powder Strawberry 35g ×80","DANO CHOC":"Dano Milk Powder Chocolate 35g ×80","CC 22G":"Dano Cool Cow 22g ×160","CC 12G":"Dano Cool Cow 12g ×260","DANO SKIM 1.5":"Dano UHT Skimmed 1.5% Low Fat 1L ×12","DANO SKIM 0.3":"Dano UHT Skimmed 0.3% 1L ×12","CC 400G":"Dano Cool Cow 400g Tin ×12","DANO FC 1L":"Dano UHT Full Cream 3.5% 1L ×12","DANO EVAP":"Dano Evap Milk 170g ×48","DANO MP 360G":"Dano Milk Powder 360g ×24"};
 const DANO=Object.keys(DANO_NAMES);
 const BRANDS={indomie:"Indomie",kelloggs:"Kellogg's",dano:"Dano"};
 const brandOf=p=>KELLOGGS.includes(p)?"kelloggs":DANO.includes(p)?"dano":"indomie";
@@ -297,6 +297,8 @@ function render(){
   else if(view==="months")renderByMonth();
   else if(tabbed){const all=cfg;cfg={...cfg,products:cfg.products.filter(p=>brandOf(p)===brand)};entries=entries.filter(e=>e.product?brandOf(e.product)===brand:brand==="indomie");
     try{!cfg.products.length?renderNoBrand(isMgrPage):isMgrPage?renderManager():renderFrank()}finally{cfg=all}
+    const newDano=isMgrPage&&brand==="dano"&&all.products.some(p=>DANO.includes(p))?DANO.filter(p=>!all.products.includes(p)):[];
+    if(newDano.length)main.insertAdjacentHTML("afterbegin",`<div class="note"><strong>${newDano.length} Dano products from Omni are not in the book yet.</strong><div class="actions"><button class="btn" data-adddano>Add the ${newDano.length} new Dano products<small>${newDano.map(esc).join(", ")}</small></button></div></div>`);
     main.insertAdjacentHTML("afterbegin",`<div class="who brands" role="tablist" aria-label="Brand">${brands.map(b=>`<button class="chip" role="tab" aria-pressed="${brand===b}" data-brand="${b}">${BRANDS[b]}</button>`).join("")}</div>`)}
   else if(role==="Nana (manager)")renderManager();
   else if(role===(cfg.warehouse||"Frank"))renderFrank();
@@ -729,9 +731,9 @@ function writeError(e){
 function closeForm(){$("#sheet").hidden=true;$("#sheetCard").innerHTML=""}
 /* ---------- import from Omni ---------- */
 // Reads Omni's "Orders Placed Details" export. Each order line becomes a raise for that agent, dated by the order date.
-const OMNI_SKUS={INDOCSUP1201:"SPO",FCO62078:"HMO",FCO67001:"BFO",BFC280g:"BFC",IND0C72:"OC",FCR67001:"HMC",ceornfla45:"CF 45G",kellocorn450:"CF 450G",DANOC35:"DANO COF",danost35:"DANO STR",danompchoc:"DANO CHOC",danocc22:"CC 22G",danocc12:"CC 12G"};
+const OMNI_SKUS={INDOCSUP1201:"SPO",FCO62078:"HMO",FCO67001:"BFO",BFC280g:"BFC",IND0C72:"OC",FCR67001:"HMC",ceornfla45:"CF 45G",kellocorn450:"CF 450G",DANOC35:"DANO COF",danost35:"DANO STR",danompchoc:"DANO CHOC",danocc22:"CC 22G",danocc12:"CC 12G",cocop10:"CP 25G",kelcor350:"CF 300G",danos1:"DANO SKIM 1.5",danoss1:"DANO SKIM 0.3",dano400t:"CC 400G",dano35:"DANO FC 1L",dano170:"DANO EVAP",dano360:"DANO MP 360G"};
 // Omni sells these in smaller units than Frank's cartons: 10 strips of Cornflakes 45g, or 10 boxes of 450g, make a carton.
-const OMNI_PER_CARTON={ceornfla45:10,kellocorn450:10};
+const OMNI_PER_CARTON={ceornfla45:10,kellocorn450:10,kelcor350:10,cocop10:10};
 const toCartons=(sku,q)=>Math.round(n(q)/(OMNI_PER_CARTON[sku]||1)*100)/100;
 // Omni SKU to product: the built-in list plus what Nana picked in past imports. An old "Skip it" doesn't hide a product that is now built in.
 function omniSkuMap(){const learned=Object.entries(cfg.omniSkus||{}).filter(([k,v])=>v!==""||!OMNI_SKUS[k]);return {...OMNI_SKUS,...Object.fromEntries(learned)}}
